@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KTH Walk</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png">
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#1954a6">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2540; font-family: Inter, system-ui, sans-serif; color: #fff; }
+  canvas#c { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #mini { position: absolute; top: 16px; left: 16px; width: 150px; height: 150px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: rgba(10,20,40,.4); backdrop-filter: blur(6px); }
+  #place { position: absolute; top: 176px; left: 16px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #clock { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 18px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #help { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: .85; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #mini { pointer-events: auto; cursor: pointer; }
+  #quality { position: absolute; top: 16px; right: 18px; font-size: 11px; letter-spacing: .08em; opacity: .75; text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: auto; cursor: pointer; user-select: none; }
+  #fps { position: absolute; top: 34px; right: 18px; font-size: 11px; opacity: .6; text-shadow: 0 1px 4px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; display: none; }
+  #map { display: none; position: fixed; inset: 0; z-index: 20; background: #d9d3c0; }
+  #map canvas { display: block; cursor: crosshair; }
+  #maphint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(30,40,60,.85); padding: 8px 18px; border-radius: 20px; font-size: 13px; letter-spacing: .05em; }
+  #maptip { position: fixed; pointer-events: none; background: rgba(30,40,60,.9); padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+  #title { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: #0b1f4a; pointer-events: auto; transition: opacity .9s ease; }
+  #title.out { opacity: 0; pointer-events: none; }
+  #tcv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #tbox { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6vh; box-sizing: border-box; gap: 12px; text-align: center; text-shadow: 0 2px 18px rgba(5,15,40,.55); }
+  #crest { width: min(21vh, 165px); height: auto; filter: brightness(0) invert(1) sepia(.35) saturate(2.2) hue-rotate(-8deg) drop-shadow(0 4px 26px rgba(255,200,90,.45)); animation: crestin 1.6s cubic-bezier(.2,.8,.2,1) both, bob 7s ease-in-out 1.6s infinite; }
+  @keyframes crestin { from { opacity: 0; transform: translateY(18px) scale(.9); } to { opacity: 1; transform: none; } }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  #title h1 { font-weight: 300; letter-spacing: .5em; margin: 6px 0 0 .5em; font-size: clamp(26px, 5vh, 44px); animation: fadeup 1.2s .5s both; }
+  #tsub { letter-spacing: .32em; font-size: 12px; text-transform: uppercase; color: #ffd98a; opacity: .92; animation: fadeup 1.2s .8s both; }
+  @keyframes fadeup { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  #tload { width: min(320px, 70vw); margin-top: 18px; transition: opacity .5s, transform .5s; }
+  #tbar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+  #tfill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffcf6a, #fff1c4); border-radius: 3px; box-shadow: 0 0 12px rgba(255,215,120,.8); transition: width .35s ease; }
+  #loading { display: block; margin-top: 10px; font-size: 12px; letter-spacing: .12em; opacity: .85; min-height: 1.2em; }
+  #ttip { font-size: 12px; opacity: .6; margin-top: 4px; min-height: 1.2em; transition: opacity .6s; }
+  #title button { font: inherit; letter-spacing: .38em; text-indent: .38em; font-size: 15px; color: #1a2a55; background: linear-gradient(#fff3cf, #ffd36e); border: 0; padding: 15px 58px; border-radius: 34px; cursor: pointer; box-shadow: 0 6px 30px rgba(255,200,90,.45), inset 0 -3px 0 rgba(200,140,30,.35); opacity: 0; transform: translateY(8px) scale(.96); pointer-events: none; position: absolute; transition: opacity .7s, transform .7s, box-shadow .2s; }
+  #title.ready button { opacity: 1; transform: none; pointer-events: auto; position: static; animation: pulse 2.4s ease-in-out infinite; }
+  #title button:hover { box-shadow: 0 8px 40px rgba(255,210,110,.75), inset 0 -3px 0 rgba(200,140,30,.35); }
+  @keyframes pulse { 50% { box-shadow: 0 6px 44px rgba(255,210,110,.8), inset 0 -3px 0 rgba(200,140,30,.35); } }
+  #title.ready #tload { opacity: 0; transform: translateY(-6px); height: 0; margin: 0; overflow: hidden; }
+  #tfoot { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 11px; opacity: .6; }
+  #tkeys { font-size: 11px; letter-spacing: .1em; opacity: 0; transition: opacity .8s .3s; margin-top: 6px; }
+  #title.ready #tkeys { opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <canvas id="mini" width="300" height="300"></canvas>
+  <div id="place"></div>
+  <div id="clock"></div>
+  <div id="quality" title="Graphics quality (G)">quality</div>
+  <div id="fps"></div>
+  <div id="help">WASD move · Shift run · drag to look · T change time · B bike · M map / teleport · Space jump · G quality · F fps</div>
+  <div id="title" class="">
+    <canvas id="tcv"></canvas>
+    <div id="tbox">
+      <img id="crest" src="/kth-logo.png" alt="KTH Royal Institute of Technology">
+      <h1>KTH WALK</h1>
+      <div id="tsub">Royal Institute of Technology · Stockholm</div>
+      <div id="tload"><div id="tbar"><div id="tfill"></div></div><small id="loading">loading campus…</small><div id="ttip"></div></div>
+      <button id="play" disabled>PLAY</button>
+      <div id="tkeys">WASD move · Shift run · drag to look · M map &amp; teleport · K winter / summer</div>
+    </div>
+    <div id="tfoot">Unofficial fan project · map data © OpenStreetMap contributors · not affiliated with KTH</div>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

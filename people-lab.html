@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>people lab</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#9fc3e0}canvas{display:block}</style></head>
+<body>
+<script type="module">
+// Dev-only lab page for the people workstream (not linked from the game).
+import * as THREE from 'three';
+import * as PR from '/src/peopleRig.js';
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.9;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8fb8dc);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 200);
+const sun = new THREE.DirectionalLight(0xfff1d8, 2.6); sun.position.set(4, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xc4d8ff, 0x5a5440, 1.0));
+const gnd = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7d8f5a, roughness: 1 })); gnd.receiveShadow = true; scene.add(gnd);
+const items = [];
+const mode = q.get('scene') || 'lineup';
+window.lab = { scene, cam, items, PR, THREE, renderer };
+const T = +(q.get('t') || 0.3);
+function add(look, x, z, P, yaw = 0, extra) {
+  const rig = PR.makeRig(look); rig.group.position.set(x, 0, z); rig.group.rotation.y = yaw; scene.add(rig.group);
+  if (extra) rig.group.add(extra);
+  rig.group.updateMatrixWorld(true);
+  items.push({ rig, P }); return rig;
+}
+if (mode === 'lineup') {
+  add(PR.HERO_LOOK, 0, 0, { t: T, move: 0 });
+  for (let i = 0; i < 12; i++) add({ ...PR.randomLook(+(q.get('seed') || 1) * 100 + i), lod: !!q.get('lod') }, (i % 6 - 2.5) * 0.85 + (i % 6 >= 3 ? 0.6 : -0.6), -1.6 - Math.floor(i / 6) * 1.6, { t: T + i, move: 0 });
+  cam.position.set(0, 1.9, 6.5); cam.lookAt(0, 1.0, -1.5);
+} else if (mode === 'hero') {
+  const yaw = +(q.get('yaw') || 0);
+  const P = { t: T, move: +(q.get('move') || 0), run: +(q.get('run') || 0), phase: +(q.get('phase') || 0), stride: 1, air: +(q.get('air') || 0), vy: +(q.get('vy') || 0), land: +(q.get('land') || 0), phone: +(q.get('phone') || 0), mode: q.get('mode') || 'loco', pedal: +(q.get('phase') || 0) };
+  const look = { ...(q.get('seed') ? PR.randomLook(+q.get('seed')) : PR.HERO_LOOK) }; if (q.get('prop')) look[q.get('prop')] = 0xf2efe8;
+  if (q.get('cup')) P.cup = 1; if (q.get('book')) P.book = 1; if (q.get('talk')) P.talk = 1; if (q.get('sit')) P.mode = 'sit';
+  let extra = null;
+  if (P.mode === 'bike' && PR.makeBike) { const bk = PR.makeBike({ seed: 3 }); extra = bk.group; bk.update?.(P.pedal, 0); }
+  if (P.mode === 'scooter' && PR.makeScooter) extra = PR.makeScooter(1).group;
+  add(look, 0, 0, P, yaw, extra);
+  const d = +(q.get('dist') || 3.2), cy = +(q.get('camYaw') || 0.5);
+  cam.position.set(+(q.get('lookX') || 0) + Math.sin(cy) * d, +(q.get('camY') || 1.3), Math.cos(cy) * d); cam.lookAt(+(q.get('lookX') || 0), +(q.get('lookY') || 0.95), 0);
+} else if (mode === 'cycle') { // gait strip: N frames of a cycle side by side
+  const n = 8, run = +(q.get('run') || 0);
+  for (let i = 0; i < n; i++) add(PR.HERO_LOOK, (i - (n - 1) / 2) * 0.75, 0, { t: T, move: 1, run, phase: i / n * Math.PI * 2, stride: 1 }, Math.PI / 2);
+  cam.position.set(0, 1.0, 9); cam.lookAt(0, 0.9, 0);
+}
+for (const it of items) PR.poseRig(it.rig, it.P);
+renderer.render(scene, cam);
+window.labReady = true;
+</script>
+</body></html>

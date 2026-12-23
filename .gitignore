@@ -1,0 +1,7 @@
+node_modules
+dist
+.DS_Store
+*.log
+# source assets and working notes, not needed to host the game
+data/
+blender/*.blend1
