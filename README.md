@@ -19,12 +19,6 @@ An unofficial, walkable 3D recreation of the KTH main campus, built with **Three
     <td align="center"><sub>The main building, crest and Christmas tree</sub></td>
     <td align="center"><sub>Borggården gate, flags and poplars</sub></td>
   </tr>
-  <tr>
-    <td colspan="2"><img src="docs/metro-escalators.jpg" alt="Escalators at Tekniska högskolan metro station"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><sub>Looking up the escalators at Tekniska högskolan</sub></td>
-  </tr>
 </table>
 
 ## Features
