@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import * as TT from './title.js';
+import { inject as injectAnalytics, track } from '@vercel/analytics';
+injectAnalytics();   // privacy-friendly page-view stats on Vercel (no cookies); does nothing in local dev
 import { createPost } from './post.js';
 import { createSky, updateSky } from './sky.js';
 import { proj, pointInPoly } from './config.js';
@@ -314,5 +316,5 @@ addEventListener('keydown', e => { if (e.code === 'KeyG') cycleQuality(); });
   ready = true; await say(`${world.named.length} named buildings`);
   TT.setReady();
 })();
-document.getElementById('play').onclick = () => { started = true; TT.hideTitle(); };
+document.getElementById('play').onclick = () => { started = true; TT.hideTitle(); try { track('play'); } catch (e) {} };
 requestAnimationFrame(frame);

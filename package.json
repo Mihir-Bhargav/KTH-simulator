@@ -13,6 +13,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "clipper-lib": "^6.4.2",
     "skeleton-builder": "^1.0.2",
     "straight-skeleton": "^3.0.0",
