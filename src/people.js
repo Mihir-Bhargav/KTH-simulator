@@ -89,6 +89,9 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
   // coarse grid of graph nodes so far-away agents can be recycled near the player
   const GC = 40, grid = new Map(); for (const n of all) { const k = Math.floor(n.x / GC) + ',' + Math.floor(n.z / GC); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(n); }
   const blocked = (x, z, r = 0) => { for (const c of world.colliders || []) { if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue; if (pointInPoly(x, z, c.poly)) return true; } return false; };
+  // nobody stands or walks in the fountain (world.keepOut circles, landmarks.js)
+  const keptOut = (x, z) => (world.keepOut || []).some(k => Math.hypot(x - k.x, z - k.z) < k.r);
+  const pushOut = (o) => { for (const k of world.keepOut || []) { const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz); if (d < k.r) { o.x = k.x + (d > 1e-3 ? dx / d : 1) * k.r; o.z = k.z + (d > 1e-3 ? dz / d : 0) * k.r; } } return o; };
   const halfW = { footway: 1.0, path: 1.0, pedestrian: 3.5, cycleway: 1.2, track: 1.5, service: 2.6, residential: 3.6, living_street: 3.2 };
   const pedW = { footway: 1, path: 1, pedestrian: 1.3, cycleway: 0.35, track: 0.8, service: 0.3, residential: 0.25, living_street: 0.6 };
   const bikeW = { footway: 0.2, path: 0.8, pedestrian: 0.4, cycleway: 2, track: 0.7, service: 0.9, residential: 1.1, living_street: 1 };
@@ -118,7 +121,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
     const dx = a.to.x - a.from.x, dz = a.to.z - a.from.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
     const hw = halfW[a.ty] ?? 1.2, lat = a.kind === 'bike' ? Math.min(hw - 0.5, 0.9 + a.side * 0.6) : Math.min(hw - 0.25, a.side * hw * 0.9 + (hw > 2 ? hw * 0.35 : 0));
     const o = lat + off; // right of travel = (-uz, ux) rotated: facing (ux,uz) -> right = (-uz, ux)?  facing +Z right is -X
-    _o.x = a.from.x + dx * a.t - uz * o + ux * fwd; _o.z = a.from.z + dz * a.t + ux * o + uz * fwd; _o.dx = ux; _o.dz = uz; return _o;
+    _o.x = a.from.x + dx * a.t - uz * o + ux * fwd; _o.z = a.from.z + dz * a.t + ux * o + uz * fwd; _o.dx = ux; _o.dz = uz; return pushOut(_o);
   }
 
   // ================================================================== crowd
@@ -190,7 +193,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
   const RS = rng(777);
   let sitters = 0;
   for (const bch of benches) {
-    if (sitters >= 16) break; if (RS() > 0.55) continue;
+    if (sitters >= 16) break; if (RS() > 0.55 || keptOut(bch.x, bch.z)) continue;
     const n = RS() < 0.35 ? 2 : 1, slots = n === 2 ? [-0.42, 0.42] : [(RS() - 0.5) * 0.8], pairTalk = n === 2 && RS() < 0.7;
     slots.forEach((sx, k) => {
       const look = randomLook(++seedN * 17 + 3), act = pairTalk ? 'talk' : RS() < 0.4 ? 'phone' : RS() < 0.5 ? 'book' : RS() < 0.5 ? 'cup' : 'idle';
@@ -210,7 +213,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
   for (let gI = 0, tries = 0; gI < 7 && tries < 200; tries++) {
     const nd = plazaNodes[Math.floor(RC() * plazaNodes.length)]; if (!nd) break;
     const ang = RC() * TAU, cx = nd.x + Math.cos(ang) * 2.6, cz = nd.z + Math.sin(ang) * 2.6;
-    if (blocked(cx, cz, 1.4) || nearRoad(cx, cz, 1.2) || statics.some(s => Math.hypot(s.x - cx, s.z - cz) < 6)) continue;
+    if (blocked(cx, cz, 1.4) || (world.keepOut || []).some(k => Math.hypot(cx - k.x, cz - k.z) < k.r + 1.4) || nearRoad(cx, cz, 1.2) || statics.some(s => Math.hypot(s.x - cx, s.z - cz) < 6)) continue;
     const n = 2 + Math.floor(RC() * 3), r = 0.55 + n * 0.1, a0 = RC() * TAU;
     for (let k = 0; k < n; k++) {
       const a = a0 + k / n * TAU + (RC() - 0.5) * 0.4, look = randomLook(++seedN * 17 + 3); if (RC() < 0.2) look.cup = 0xf2efe8;
@@ -223,7 +226,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
   // a few people waiting / scrolling on their phone at the roadside
   for (let k = 0, tries = 0; k < 6 && tries < 80; tries++) {
     const nd = plazaNodes[Math.floor(RC() * plazaNodes.length)]; if (!nd) break;
-    const x = nd.x + (RC() - 0.5) * 3, z = nd.z + (RC() - 0.5) * 3; if (blocked(x, z, 0.8) || nearRoad(x, z, 0.6)) continue;
+    const x = nd.x + (RC() - 0.5) * 3, z = nd.z + (RC() - 0.5) * 3; if (blocked(x, z, 0.8) || keptOut(x, z) || nearRoad(x, z, 0.6)) continue;
     const look = randomLook(++seedN * 17 + 3); look.phone = RC() < 0.75;
     const m = member(look, { static: true, act: look.phone ? 'phone' : 'wait' }); m.x = x; m.z = z; m.yaw = RC() * TAU; m.y = heightAt(x, z); statics.push(m); k++;
   }
@@ -299,6 +302,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
         let vx = (nx - m.x) / dt, vz = (nz - m.z) / dt; m.x = nx; m.z = nz;
         // personal space around the player
         const ox = m.x - st.x, oz = m.z - st.z, od = Math.hypot(ox, oz); if (od < 0.75 && od > 1e-3 && !st.biking) { m.x += ox / od * (0.75 - od); m.z += oz / od * (0.75 - od); }
+        pushOut(m);
         const v = Math.hypot(vx, vz); m.vs += (v - m.vs) * expK(dt, 6);
         if (v > 0.15) { const ty = Math.atan2(vx, vz), d = wrap(ty - m.yaw), rate = d / Math.max(dt, 1e-3); m.yaw += d * expK(dt, mv.ride ? 4 : 7); if (mv.ride) { m.lean += (clamp(-rate * expK(dt, 4) * m.vs * 0.25, -0.35, 0.35) - m.lean) * expK(dt, 4); } }
         // glance at companions / the player
@@ -325,8 +329,8 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
       const dx = Bm.x - A.x, dz = Bm.z - A.z, d2 = dx * dx + dz * dz; if (d2 > 0.42 || d2 < 1e-6) continue;
       const d = Math.sqrt(d2), push = (0.65 - d) * 0.5, nx = dx / d, nz = dz / d;
       const wa = A.static ? 0 : Bm.static ? 1 : 0.5, wb = 1 - wa;
-      if (!A.static) { A.x -= nx * push * wa * 2; A.z -= nz * push * wa * 2; A.rig.group.position.x = A.x; A.rig.group.position.z = A.z; }
-      if (!Bm.static) { Bm.x += nx * push * wb * 2; Bm.z += nz * push * wb * 2; Bm.rig.group.position.x = Bm.x; Bm.rig.group.position.z = Bm.z; }
+      if (!A.static) { A.x -= nx * push * wa * 2; A.z -= nz * push * wa * 2; pushOut(A); A.rig.group.position.x = A.x; A.rig.group.position.z = A.z; }
+      if (!Bm.static) { Bm.x += nx * push * wb * 2; Bm.z += nz * push * wb * 2; pushOut(Bm); Bm.rig.group.position.x = Bm.x; Bm.rig.group.position.z = Bm.z; }
     }
     // ---- people who stay put
     for (const m of statics) {
@@ -356,8 +360,8 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
     const tx = m.x + s * (1.1 + wob * 0.4) + c * (0.75 + wob * 0.3), tz = m.z + c * (1.1 + wob * 0.4) - s * (0.75 + wob * 0.3);
     const k = expK(dt, 3), nx = m.dogX + (tx - m.dogX) * k, nz = m.dogZ + (tz - m.dogZ) * k, v = Math.hypot(nx - m.dogX, nz - m.dogZ) / dt;
     if (v > 0.1) m.dogYaw += wrap(Math.atan2(nx - m.dogX, nz - m.dogZ) - m.dogYaw) * expK(dt, 6);
-    m.dogX = nx; m.dogZ = nz; m.dogPhase += dt * v * 5.5;
-    m.dog.group.position.set(nx, heightAt(nx, nz), nz); m.dog.group.rotation.y = m.dogYaw; m.dog.update(m.dogPhase, smooth(0.1, 0.6, v), t);
+    const q = pushOut({ x: nx, z: nz }); m.dogX = q.x; m.dogZ = q.z; m.dogPhase += dt * v * 5.5;
+    m.dog.group.position.set(q.x, heightAt(q.x, q.z), q.z); m.dog.group.rotation.y = m.dogYaw; m.dog.update(m.dogPhase, smooth(0.1, 0.6, v), t);
     // leash: hand -> collar with a little sag
     m.rig.mesh.updateMatrixWorld(true); m.rig.bones[BI.handL].getWorldPosition(hand); hand.y -= 0.06;
     m.dog.group.updateMatrixWorld(true); col.copy(m.dog.collar); m.dog.group.localToWorld(col);
@@ -403,7 +407,7 @@ export async function buildPeople(scene, osm, world, state, player, hooks) {
         if (c.wait > 0) { c.wait -= dt; m.rig.group.visible = false; if (c.wait <= 0) { c.dir = -c.dir; } continue; }
         c.s += c.dir * c.speed * dt;
         if (c.s >= c.L || c.s <= 0) { c.s = Math.max(0, Math.min(c.L, c.s)); c.wait = 4 + Math.random() * 14; continue; }
-        const [x, z, dy, yaw] = pos(c, c.s), d2 = (x - st.x) ** 2 + (z - st.z) ** 2;
+        const [px, pz, dy, yaw] = pos(c, c.s), { x, z } = pushOut({ x: px, z: pz }), d2 = (x - st.x) ** 2 + (z - st.z) ** 2;
         const vis = d2 < 170 * 170 && dy > -7; m.rig.group.visible = vis; m.x = x; m.z = z; if (!vis) continue;
         m.yaw += wrap(yaw - m.yaw) * expK(dt, 7); m.vs = c.speed;
         m.rig.group.position.set(x, heightAt(x, z) + dy, z); m.rig.group.rotation.set(0, m.yaw, 0); m.rig.mesh.castShadow = d2 < 50 * 50 && dy > -0.5; setFar(m.rig, d2 > 60 * 60);

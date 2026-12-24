@@ -261,8 +261,9 @@ function landmark(S, name, L, mix) {
       }); break;
     case 'KTH Entré': PIER({ spandrel: L('#c45f38'), shops: false, bespoke: 'entre', levels: 3, glassDoor: true, doorCol: L('#2b2f33') }); break;   // glazed aluminium entrance doors
     case 'Openlab': case 'IVL': PIER({ levels: S.levels || 3 }); break;
-    case 'KTH: E': // the 1917 main building (Lallerstedt): dark hand-made brick, granite ground floor outside, loggia arcade on the court, clock tower
-      Object.assign(S, { groundKind: 'rustic', groundCol: L('#8f8a82'), gH: 4.6, arcade: { x: 300, z: -62, r: 30 }, bespoke: 'mainTower', dormers: true, roofKind: 'tile', roofCol: L('#a5513a'),
+    case 'KTH: D': Object.assign(S, { bespoke: 'mainTower' }); break;   // north-east block: carries the domed tower
+    case 'KTH: E': // the 1917 main building (Lallerstedt): dark hand-made brick, granite ground floor outside, loggia arcade on the court
+      Object.assign(S, { groundKind: 'rustic', groundCol: L('#8f8a82'), gH: 4.6, arcade: { x: 300, z: -62, r: 30 }, dormers: true, roofKind: 'tile', roofCol: L('#a5513a'),
         gwin: { w: 1.45, h: 2.4, sill: 1.1, cols: 2, rows: 3, arch: true, archTrim: true }, pilasters: 0, triple: null, frieze: 1.0, plinthCol: L('#7e7a73') });
       break;
     case 'KTH: Biblioteket': // 1917 library wing: tall arched hall windows, round-arched top floor, tile roof with copper, glass entrance pavilion

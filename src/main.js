@@ -117,8 +117,9 @@ function applyQuality(name) {
 const cycleQuality = () => applyQuality(QORDER[(QORDER.indexOf(qName) + 1) % QORDER.length]);
 // ---------------- world ----------------
 const world = { colliders: [], named: [], walls: [] };
-function blocked(x, z, r = 0) {
+function blocked(x, z, r = 0, camera = false) {
   for (const c of world.colliders) {
+    if (camera && c.low) continue;
     if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue;
     if (pointInPoly(x, z, c.poly)) return true;
   }
@@ -226,7 +227,7 @@ function frame() {
     const d = 4.4, cp = Math.max(0, state.camPitch), up = Math.max(0, -state.camPitch);
     camera.position.set(state.x + Math.sin(state.camYaw) * d * Math.cos(cp), state.y + 1.55 + Math.sin(cp) * d, state.z + Math.cos(state.camYaw) * d * Math.cos(cp));
     { const px = state.x, pz = state.z, cx0 = camera.position.x, cz0 = camera.position.z; let tt = 1;
-      if (blocked(cx0, cz0, 0.35)) for (tt = 0.85; tt > 0.18; tt -= 0.12) if (!blocked(px + (cx0 - px) * tt, pz + (cz0 - pz) * tt, 0.35)) break;
+      if (blocked(cx0, cz0, 0.35, true)) for (tt = 0.85; tt > 0.18; tt -= 0.12) if (!blocked(px + (cx0 - px) * tt, pz + (cz0 - pz) * tt, 0.35, true)) break;
       if (tt < 1) { camState.t += (Math.max(0.18, tt) - camState.t) * Math.min(1, dt * 20); } else camState.t += (1 - camState.t) * Math.min(1, dt * 5);
       camera.position.x = px + (cx0 - px) * camState.t; camera.position.z = pz + (cz0 - pz) * camState.t; camera.position.y = state.y + 1.55 + (camera.position.y - state.y - 1.55) * camState.t; }
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.5);

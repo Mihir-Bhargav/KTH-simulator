@@ -14,7 +14,7 @@ const nightOf = (st) => lampNight(st.hour) ?? 1 - Math.min(1, Math.max(0, (Math.
 // Landmarks: gold crest on KTH E, Borggården fountain, the Borggården gate (flags, fence, poplars, vault), ivy.
 export function buildLandmarks(scene, world, models, hooks, target = { x: 221, z: 56 }, osm = window.__kth?.osm) {
   try { crest(scene, world, models, hooks); } catch (e) { console.warn('crest', e); }
-  try { fountain(scene, models, hooks, osm); } catch (e) { console.warn('fountain', e); }
+  try { fountain(scene, world, models, hooks, osm); } catch (e) { console.warn('fountain', e); }
   try { gateDressing(scene, world, models, hooks); } catch (e) { console.warn('gate', e); }
   try { ivy(scene, world); } catch (e) { console.warn('ivy', e); }
   if (!/nopoi/.test(location.search)) try { buildPOI(scene, world, models, hooks, osm); } catch (e) { console.warn('poi', e); }   // Entré signage, metro, cafés (poi.js)
@@ -89,7 +89,7 @@ function crest(scene, world, models, hooks) {
   hooks.push((dt, t, st) => { light.intensity = nightOf(st) * 140; });
   console.log('crest at', c.position.x.toFixed(1), c.position.y.toFixed(1), c.position.z.toFixed(1));
 }
-function fountain(scene, models, hooks, osm) {
+function fountain(scene, world, models, hooks, osm) {
   if (!models.fountain || !osm) return;
   for (const e of osm.elements) {
     const t = e.tags || {}; if (t.amenity !== 'fountain' || !e.geometry) continue;
@@ -105,6 +105,10 @@ function fountain(scene, models, hooks, osm) {
       if (o.material.name === 'Spray') { o.material = new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.4, roughness: 0.2, depthWrite: false }); sprays.push(o); o.castShadow = false; }
     });
     scene.add(f);
+    const R = 7.35 * s;   // outer edge of the model's stone step
+    const poly = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return [cx + Math.cos(a) * R, cz + Math.sin(a) * R]; });
+    world.colliders.push({ id: 'fountain', low: true, poly, minx: cx - R, maxx: cx + R, minz: cz - R, maxz: cz + R, y: 0, top: 0.6 });   // low: the camera may look over it
+    (world.keepOut ||= []).push({ x: cx, z: cz, r: R + 0.35 });
     hooks.push((dt, tt) => { for (const m of waters) m.userData.t.value = tt; for (const s of sprays) s.material.opacity = 0.32 + 0.1 * Math.sin(tt * 9 + s.id); });
     console.log('fountain at', cx.toFixed(0), cz.toFixed(0), 'r', r.toFixed(1));
   }
@@ -170,9 +174,9 @@ function gateDressing(scene, world, models, hooks) {
   const icol = [0.06, 0.065, 0.07];
   const addCollider = (pts) => { const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); world.colliders.push({ id: 'gate-dress', poly: pts, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs), y: 0, top: 3 }); };
   const rect = (t, n, ht, hn) => [at(t - ht, n - hn), at(t + ht, n - hn), at(t + ht, n + hn), at(t - ht, n + hn)];
-  // ---- piers: gate piers (granite ashlar, cap, low pyramid) and the taller end piers at the wings, each carrying one of
-  // Carl Milles' granite guardian dogs ("dog-like figures inspired by Cerberus", Millesgarden), both facing in to the gate
-  const nF = G.fenceN, gateHalf = 2.05;
+  // ---- piers: gate piers (granite ashlar, cap, low pyramid) and the taller dog piers, where the solid granite walls
+  // from the wings meet the iron railings, each carrying one of Carl Milles' granite guardian dogs ("dog-like figures inspired by Cerberus", Millesgarden), both facing in to the gate
+  const nF = G.fenceN, gateHalf = 2.05, dogT = 7.8;   // dog piers: distance either side of the arch axis
   const dogGeo = (() => { // the Blender sculpt (blender/statues.py) as one plain geometry, +x = facing
     if (!models.cerberus) return null; const gs = []; models.cerberus.updateMatrixWorld(true);
     models.cerberus.traverse(o => { if (o.isMesh) { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); gs.push(g.index ? g.toNonIndexed() : g); } });
@@ -184,18 +188,27 @@ function gateDressing(scene, world, models, hooks) {
     for (let i = 0; i < n; i++) { const k = 0.9 + 0.2 * hash(`${Math.round(P[i * 3] * 40)},${Math.round(P[i * 3 + 1] * 40)},${Math.round(P[i * 3 + 2] * 40)}`) / 4294967296; c[i * 3] = base[0] * k; c[i * 3 + 1] = base[1] * k; c[i * 3 + 2] = base[2] * k; } // granite speckle
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); granite.g.push(g);
   };
-  const pier = (t, w, h, urn) => {
+  const pier = (t, w, h, dog) => {
     const [x, z] = at(t, nF), y = heightAt(x, z) - 0.15;
     for (let k = 0, yy = y; yy < y + h - 0.05; k++) { const hh = Math.min(0.62, y + h - yy); granite.box(x, yy, z, w + (k % 2 ? 0.0 : 0.015), hh - 0.012, w + (k % 2 ? 0.015 : 0), yawT, gcol()); yy += hh; } // ashlar courses
     granite.box(x, y + h, z, w + 0.16, 0.08, w + 0.16, yawT, gcol(0.95)).box(x, y + h + 0.08, z, w + 0.24, 0.2, w + 0.24, yawT, gcol(1.05));
-    if (urn && dogGeo) statue(x, y + h + 0.28, z, t < 0 ? 1 : -1);
-    else if (urn) granite.geo(latheGeo([[0, 0], [0.32, 0], [0.32, 0.08], [0.18, 0.14], [0.16, 0.3], [0.34, 0.48], [0.4, 0.66], [0.32, 0.82], [0.2, 0.86], [0.24, 0.92], [0.12, 0.98], [0.05, 1.12], [0, 1.14]], 14).translate(x, y + h + 0.28, z), gcol(1.08));
+    if (dog && dogGeo) statue(x, y + h + 0.28, z, t < 0 ? 1 : -1);
     else granite.box(x, y + h + 0.28, z, w + 0.1, 0.1, w + 0.1, yawT, gcol(1.0));
     addCollider(rect(t, nF, w / 2 + 0.1, w / 2 + 0.1));
   };
-  const tL = G.tL + 0.6, tR = G.tR - 0.6;
   pier(-gateHalf - 0.45, 0.86, 2.55, false); pier(gateHalf + 0.45, 0.86, 2.55, false);
-  pier(tL, 1.05, 2.95, true); pier(tR, 1.05, 2.95, true);   // photo 7: the end piers stand about a course taller than the gate piers
+  pier(-dogT, 1.05, 2.95, true); pier(dogT, 1.05, 2.95, true);   // photo 7: the dog piers stand about a course taller than the gate piers
+  // ---- solid granite ashlar walls, dog pier -> wing, following the ground
+  const wall = (t0, t1, H = 2.7) => {
+    const ns = Math.max(1, Math.round((t1 - t0) / 1.1)), w = (t1 - t0) / ns;
+    for (let q = 0; q < ns; q++) {
+      const t = t0 + w * (q + 0.5), [x, z] = at(t, nF), y = heightAt(x, z) - 0.15;
+      for (let yy = y; yy < y + H - 0.05;) { const hh = Math.min(0.54, y + H - yy); granite.box(x, yy, z, w - 0.012, hh - 0.012, 0.5, yawT, gcol()); yy += hh; }
+      granite.box(x, y + H, z, w + 0.02, 0.14, 0.66, yawT, gcol(1.05));
+    }
+    addCollider([at(t0, nF - 0.35), at(t1, nF - 0.35), at(t1, nF + 0.35), at(t0, nF + 0.35)]);
+  };
+  wall(G.tL, -dogT - 0.5); wall(dogT + 0.5, G.tR);
   // ---- iron railings: dense square bars with spear heads, three rails, following the ground
   const rail = (t0, t1, n, H = 2.05) => {
     const L = t1 - t0, nb = Math.round(L / 0.125);
@@ -211,7 +224,7 @@ function gateDressing(scene, world, models, hooks) {
     for (let k = 0; k < nb; k += 2) { const t = t0 + L * (k + 0.5) / nb, [x, z] = at(t, n), y = heightAt(x, z) - 0.05; iron.box(x, y + 0.14, z, 0.022, 0.18, 0.022, yawT, icol); } // dog bars
     const [a0, b0] = [at(t0, n - 0.3), at(t1, n + 0.3)]; addCollider([at(t0, n - 0.3), at(t1, n - 0.3), at(t1, n + 0.3), at(t0, n + 0.3)]);
   };
-  rail(tL + 0.6, -gateHalf - 0.9, nF); rail(gateHalf + 0.9, tR - 0.6, nF);
+  rail(-dogT + 0.55, -gateHalf - 0.9, nF); rail(gateHalf + 0.9, dogT - 0.55, nF);
   // ---- gate leaves, swung open into the forecourt (as in the photo): bars with spears, rails, arched top rail, scroll rings
   for (const s of [-1, 1]) {
     const phi = 1.32, LW = gateHalf - 0.06, lp = (f) => at(s * gateHalf - s * Math.cos(phi) * LW * f, nF - Math.sin(phi) * LW * f);
@@ -641,11 +654,11 @@ const BESPOKE = {
     const cu = mb('roof:seam'); pyramid(cu, C, half, e0.tx, e0.tz, y1, 2.0, 0.7, LC('#6aa48c'), 0.35);
     lathe(cu, C, 8, Math.PI / 8, [[0.75, y1 + 1.4], [0.75, y1 + 2.2], [0.9, y1 + 2.3], [0.1, y1 + 3.6], [0, y1 + 3.8]], LC('#5b9580'));
   },
-  // KTH main building (Lallerstedt 1917): clock tower with tiled pyramid roof, copper drum, dome, lantern and spire at the top of the Borggården stairs
+  // KTH main building (Lallerstedt 1917), north-east block (KTH: D): domed clock / observatory tower with tiled pyramid roof, copper drum, dome, lantern and spire
   mainTower(ctx) {
     const { E, mb, bx, eaveY, baseY, heightAt, S } = ctx;
-    const e = nearestEdge(E, 312, -78); if (!e) return;
-    const half = 4.6, C = [e.ax + e.tx * e.L / 2 + e.nx * 1.5, e.az + e.tz * e.L / 2 + e.nz * 1.5];
+    const e = nearestEdge(E, 362, -68); if (!e) return;   // north facade of KTH: D, along Lindstedtsvägen
+    const half = 4.6, C = [354, -67.5];
     const g = heightAt(C[0], C[1]), y1 = eaveY + 15;
     tower(ctx, { C, half, tx: e.tx, tz: e.tz, y0: Math.min(baseY, g) - 0.3, y1, kind: S.wallKind, winFrom: eaveY - 3, arch: true, winW: 1.3, winH: 2.6, clock: true, storey: 4.6 });
     const tile = mb('roof:tile'), cu = mb('roof:seam'), copper = LC('#6aa48c'), tileC = LC('#a5513a');
