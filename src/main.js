@@ -12,6 +12,7 @@ import { loadModels } from './models.js';
 import { setupMap } from './map.js';
 import { buildCars } from './cars.js';
 import { buildLandmarks } from './landmarks.js';
+import { setupReport } from './report.js';
 import * as W from './winter.js';
 
 const canvas = document.getElementById('c');
@@ -142,6 +143,8 @@ const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.35), mat(0x2a4a8a)
 const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), mat(0xf0c8a0)); head.position.y = 1.85;
 const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.7, 0.25), mat(0x30343c)); legL.position.set(-0.15, 0.35, 0); const legR = legL.clone(); legR.position.x = 0.15;
 [body, head, legL, legR].forEach(m => { m.castShadow = true; player.add(m); }); scene.add(player);
+
+setupReport(state);
 
 // ---------------- input ----------------
 const keys = {};
