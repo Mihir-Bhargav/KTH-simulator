@@ -359,6 +359,10 @@ export async function buildBuildings(scene, osm) {
       const bw = nb ? usable / nb : 0, centres = []; for (let k = 0; k < nb; k++) centres.push(cm + (k + 0.5) * bw);
       // bays hidden behind an overlapping/adjoining footprint get no openings (up to that building's height)
       const cover = centres.map(u => { const x = e.ax + e.tx * u + e.nx * 0.6, z = e.az + e.tz * u + e.nz * 0.6; const oi = insideOther(x, -z, bi); if (oi < 0) return -1; const ot = blds[oi].t; return parseFloat(ot.height) || (parseFloat(ot['building:levels']) || 3) * 3.3 + 1; });
+      // the library's glazed wall (landmarks.js libraryEntrance) stands in front of this stretch: no windows, doors or
+      // pilasters behind it, or their sills and frames poke through the glass
+      const glazed = (u) => { if (name !== 'KTH: Biblioteket') return false; const p = P(e, u, 0, 0), dx = 22.7, dz = -50, t = ((p[0] - 240.3) * dx + (p[2] + 37) * dz) / (dx * dx + dz * dz), m = (bw / 2 + 0.3) / Math.hypot(dx, dz); return t > -m && t < 1 + m && Math.abs((p[0] - 240.3) * dz - (p[2] + 37) * dx) / Math.hypot(dx, dz) < 2.5; };
+      centres.forEach((u, k) => { if (glazed(u)) cover[k] = Math.max(cover[k], 12.6); });
       // doors
       const doorSet = new Set();
       if (doorEdges.includes(e) && nb) {
@@ -468,6 +472,7 @@ export async function buildBuildings(scene, osm) {
         for (let k = 0; k <= nb; k++) {
           if (S.pilasterEvery && k % S.pilasterEvery) continue;
           const u = k === 0 ? cm * 0.5 : k === nb ? e.L - cm * 0.5 : cm + k * bw;
+          if (glazed(u)) continue;
           if (S.wallKind.startsWith('brick')) wallBox(e, S.wallKind, u, y0, S.pilW, h, S.pilD, 0.93);
           else { const p = P(e, u, y0, 0); T.add(p[0], p[1], p[2], e.tx, e.tz, e.nx, e.nz, S.pilW, h, S.pilD, S.pilCol); }
         }

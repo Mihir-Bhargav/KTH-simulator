@@ -95,7 +95,7 @@ function libraryEntrance(scene, world, hooks) {
   const a = [240.3, -37], b = [263, -87], len = Math.hypot(b[0] - a[0], b[1] - a[1]), T = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], N = [-T[1], T[0]];
   const at = (u, y, d) => [a[0] + T[0] * u + N[0] * d, y, a[1] + T[1] * u + N[1] * d];
   const ground = (u, d = 0.6) => { const p = at(u, 0, d); return heightAt(p[0], p[2]); };
-  const inner = 0.55, door0 = 14, door1 = 32, yT = ground(door1, 2) + 3.6, yTop = Math.min(lib.top - 1.6, yT + 6.2);
+  const inner = 0.8, door0 = 14, door1 = 32, yT = ground(door1, 2) + 3.6, yTop = Math.min(lib.top - 1.6, yT + 6.2);
   const tex = (w, h, draw) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
@@ -123,7 +123,7 @@ function libraryEntrance(scene, world, hooks) {
     const q = new THREE.Mesh(g, m); q.receiveShadow = true; scene.add(q); return q;
   };
   { // the glass stands proud of the footprint: give it its own collider so neither player nor camera sinks into it
-    const poly = [[0, 0], [len, 0], [len, 0.7], [0, 0.7]].map(([u, d]) => { const p = at(u, 0, d); return [p[0], p[2]]; });
+    const poly = [[0, 0], [len, 0], [len, 0.95], [0, 0.95]].map(([u, d]) => { const p = at(u, 0, d); return [p[0], p[2]]; });
     world.colliders.push({ poly, minx: Math.min(...poly.map(p => p[0])), maxx: Math.max(...poly.map(p => p[0])), minz: Math.min(...poly.map(p => p[1])), maxz: Math.max(...poly.map(p => p[1])), y: lib.y, top: yTop });
   }
   const n = Math.round(len / 3), bay = len / n;
@@ -131,6 +131,10 @@ function libraryEntrance(scene, world, hooks) {
     const u0 = i * bay, u1 = u0 + bay, g0 = ground(u0), g1 = ground(u1);
     quad([at(u0, g0 + 0.2, inner), at(u1, g1 + 0.2, inner), at(u1, yT, inner), at(u0, yT, inner)], [[0, 0], [1, 0], [1, (yT - g1) / 3.6], [0, (yT - g0) / 3.6]], lower);
     quad([at(u0, g0 - 0.6, inner + 0.05), at(u1, g1 - 0.6, inner + 0.05), at(u1, g1 + 0.2, inner + 0.05), at(u0, g0 + 0.2, inner + 0.05)], [[0, 0], [1, 0], [1, 1], [0, 1]], stone);
+  }
+  for (const u of [0, len]) { // close the ends of the glass box against the brick
+    const g = ground(u);
+    quad([at(u, g - 0.6, 0), at(u, g - 0.6, inner + 0.05), at(u, yTop + 0.2, inner + 0.05), at(u, yTop + 0.2, 0)], [[0, 0], [1, 0], [1, 1], [0, 1]], dark);
   }
   const cols = len / 1.5, rows = (yTop - yT) / 2.05;
   quad([at(0, yT, inner), at(len, yT, inner), at(len, yTop, inner), at(0, yTop, inner)], [[0, 0], [cols, 0], [cols, rows], [0, rows]], upper);
@@ -474,7 +478,7 @@ function ivy(scene, world) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(IVYIDX.splice(0));
   g.computeBoundingSphere();
   const m = new THREE.MeshStandardMaterial({ map: ivyTexture(), alphaTest: 0.45, vertexColors: true, roughness: 0.78, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; scene.add(mesh);   // no shadow: it would leave blotches on the wall in winter
   console.log('ivy cells', pos.length / 12);
 }
 const IVYIDX = [];

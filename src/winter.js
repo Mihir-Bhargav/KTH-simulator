@@ -239,15 +239,10 @@ const INJ = {
   }
 }`);
   },
-  // Boston ivy on the main building is deciduous: a sparse brown net of stems in winter
+  // ivy on the main building is green in summer only: bare winter stems read as a rendering fault on the brickwork
   ivy(sh) {
-    if (!addWorldPos(sh)) return;
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      if (uWinter > 0.5) {
-        float wzn = wzNoise(vWzP.xy * 2.7 + vWzP.z * 1.9) * 0.6 + wzNoise(vWzP.zy * 6.1) * 0.4;
-        if (wzn < 0.5) discard;
-        diffuseColor.rgb = vec3(0.2, 0.15, 0.11) * (0.8 + 0.4 * wzn) * (0.7 + 0.5 * sampledDiffuseColor.g);
-      }`);
+      if (uWinter > 0.5) discard;`);
   },
 };
 
