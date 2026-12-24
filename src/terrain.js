@@ -8,10 +8,22 @@ export const AREA = { x0: -700, x1: 600, z0: -360, z1: 520 };
 export async function loadTerrain() {
   meta = await (await fetch('/terrain.json')).json();
   grid = new Float32Array(await (await fetch('/terrain.bin')).arrayBuffer());
+  regrade();
   // ground height as a linear-filtered half-float texture for shaders (wall splash zone, wet kerbs ...)
   const hf = new Uint16Array(grid.length); for (let i = 0; i < grid.length; i++) hf[i] = THREE.DataUtils.toHalfFloat(grid[i]);
   const ht = new THREE.DataTexture(hf, meta.nx, meta.nz, THREE.RedFormat, THREE.HalfFloatType); ht.minFilter = ht.magFilter = THREE.LinearFilter; ht.needsUpdate = true;
   RU.tRH.value = ht; RU.uRH.value.set(meta.x0, meta.z0, meta.step, 0);
+}
+// The DEM is too coarse to show the hill where Teknikringen drops to Brinellvägen (visitor report, checked on Street View).
+// Lower the junction by SLOPE_DROP metres, easing out uphill and to the sides. The depth is an estimate.
+const SLOPE_DROP = 3.5;
+function regrade() {
+  const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < meta.nz; j++) for (let i = 0; i < meta.nx; i++) {
+    const x = meta.x0 + i * meta.step, z = meta.z0 + j * meta.step;
+    const k = ease(0, 70, x) * (1 - ease(100, 200, x)) * ease(-340, -280, z) * (1 - ease(-215, -150, z));
+    grid[j * meta.nx + i] -= SLOPE_DROP * k;
+  }
 }
 export const terrainMeta = () => meta;
 export const terrainGrid = () => grid;

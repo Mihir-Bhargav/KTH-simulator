@@ -24,19 +24,17 @@ def crest():
     Faces +Y (three.js -Z); radius 1 (scale in JS). The brick wall shows through the open centre."""
     reset()
     gold = mat('Gold', (1.0, 0.74, 0.32), metal=0.85, rough=0.32)
-    # rings + band
-    torus(1.0, 0.065, 0.06, gold); torus(0.84, 0.04, 0.06, gold)
-    me = bpy.data.meshes.new('band'); ob = bpy.data.objects.new('band', me); bpy.context.collection.objects.link(ob)
-    bm = bmesh.new(); N = 96; inner = []; outer = []
-    for k in range(N):
-        a = k / N * 2 * math.pi; inner.append(bm.verts.new((math.cos(a) * 0.86, 0.02, math.sin(a) * 0.86))); outer.append(bm.verts.new((math.cos(a) * 0.98, 0.02, math.sin(a) * 0.98)))
-    for k in range(N): bm.faces.new([inner[k], inner[(k + 1) % N], outer[(k + 1) % N], outer[k]])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); finish(ob, gold)
-    md = ob.modifiers.new('s', 'SOLIDIFY'); md.thickness = 0.03
-    for k in range(40):  # beads on the band
-        a = k / 40 * 2 * math.pi
-        if abs(math.cos(a)) < 0.2 and math.sin(a) > 0: continue  # crown sits over the top
-        sphere(0.03, (math.cos(a) * 0.92, 0.07, math.sin(a) * 0.92), gold, seg=8)
+    # laurel wreath: two rows of pointed leaves running up each side from the bottom, open under the crown
+    for s in (-1, 1):
+        for k in range(17):
+            a = -math.pi / 2 + s * math.radians(4 + k * 9.0)
+            for rad, tilt, off in ((1.03, 0.55, 0.0), (0.87, -0.55, 4.5)):
+                b = a + s * math.radians(off); up = b + s * math.pi / 2     # direction of growth along the ring
+                d = up - s * tilt
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, segments=10, ring_count=6, location=(math.cos(b) * rad, 0.06, math.sin(b) * rad))
+                o = bpy.context.active_object; o.scale = (0.13, 0.04, 0.055); o.rotation_euler = (0, -d, 0); finish(o, gold)
+        torus(0.95, 0.018, 0.04, gold) if s > 0 else None
+    for s in (-1, 1): sphere(0.07, (s * 0.07, 0.07, -0.96), gold, seg=10)
     # lettering
     text('KTH', 0.6, 0.12, gold, y=0.05, extrude=0.05, spacing=1.08)
     bar = box('bar', (1.05, 0.04, 0.028), (0, 0.06, -0.2)); finish(bar, gold)

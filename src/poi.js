@@ -1,6 +1,6 @@
 // Student-life points of interest around the KTH Entré plaza: readable KTH Entré signage, the Tekniska högskolan
 // metro (red line) entrance pavilions + the Valhallavägen bus terminal, and the cafés / restaurants every KTH student
-// knows (Café Entré, La Campus, Östra Bageriet, THS Café, Restaurang Nymble, KTH Stories).
+// knows (La Campus, Östra Bageriet, THS Café, Restaurang Nymble, KTH Stories).
 // Called from landmarks.js buildLandmarks (after props, before people). All lettering is canvas-drawn plain text; the
 // transit "T" is an original drawing of a T in a ring. Everything is merged per site into a handful of meshes.
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { heightAt, ground as GROUND } from './terrain.js';
 import { instancedGLB } from './models.js';
 import { proj } from './config.js';
+import { CORE } from './landmarks.js';
 
 // OSM footprints replaced by bespoke station pavilions (buildings.js skips them)
 export const POI_SKIP = new Set([27735106, 176751902, 265948019]);
@@ -240,63 +241,25 @@ export function buildPOI(scene, world, models, hooks, osm) {
     const K = site('entre');
     const mk = (w) => { const L = Math.hypot(w.x1 - w.x0, w.z1 - w.z0); return Object.assign(frame(w.x0, w.z0, (w.x1 - w.x0) / L, (w.z1 - w.z0) / L, w.nx, w.nz, baseY), { L }); };
     const B = mk(wB), A = wA ? mk(wA) : null;
-    const yC0 = baseY + 0.3 + 4.4 - 0.35, yC1 = yC0 + 0.28, nC = 1.1;   // the dark steel canopy (landmarks.js BESPOKE.entre)
-    const steel = LC('#202226');
-    // --- main lettering on the canopy edge: "KTH Entré" (backlit white letters on KTH blue), over the doors
-    const main = atlas.slot(1024, 170, (c, g, w, h) => {
-      c.fillStyle = KTH_BLUE; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 4; c.strokeRect(7, 7, w - 14, h - 14);
-      g.fillStyle = 'rgba(25,60,150,.45)'; g.fillRect(0, 0, w, h);
-      c.font = `800 112px ${FONT}`; const w1 = c.measureText('KTH').width; c.font = `500 112px ${FONT}`; const w2 = c.measureText('Entré').width;
-      const gap = 56, x0 = (w - w1 - gap - w2) / 2, yb = h / 2 + 4;
-      both(c, g, (k) => { k.fillStyle = '#ffffff'; k.textBaseline = 'middle'; k.textAlign = 'left'; k.font = `800 112px ${FONT}`; k.fillText('KTH', x0, yb); k.font = `500 112px ${FONT}`; k.fillText('Entré', x0 + w1 + gap, yb); k.fillRect(x0 + w1 + gap / 2 - 3, 34, 6, h - 68); });
-    });
-    const uM = Math.min(B.L - 3.3, Math.max(3.3, 4.2)), SW = 5.4, SH = SW / main.aspect;
-    {
-      const c = B.P(uM, yC1 + SH / 2 + 0.06, nC + 0.06);
-      K.box('metal', ...B.P(uM, yC1, nC - 0.02).slice(0, 1), yC1, B.P(uM, 0, nC - 0.02)[2], SW + 0.12, SH + 0.12, 0.1, B.yaw, steel);
-      K.face('sign', c, B.N, SW, SH, main);
-      // two slim supports from the board back to the facade (standoffs over the canopy)
-      for (const s of [-1, 1]) K.bar('metal', B.P(uM + s * (SW / 2 - 0.5), yC1 + SH * 0.7, nC - 0.07), B.P(uM + s * (SW / 2 - 0.5), yC1 + SH * 0.9, 0.25), 0.05, steel);
+    
+    // --- the real facade (Street View, April 2026): separate metal letters "KTH" and "ENTRÉ" on the brick, no signboards
+    const all = A ? [A, B] : [B], ends = all.flatMap(f => [f.at(0, 0), f.at(f.L, 0)]);
+    const mx = (Math.min(...ends.map(p => p[0])) + Math.max(...ends.map(p => p[0]))) / 2;
+    const F = all.find(f => { const u = (mx - f.at(0, 0)[0]) / f.T[0]; return u >= 0 && u <= f.L; }) || B;
+    const um = (mx - F.at(0, 0)[0]) / F.T[0];
+    lettering(F, um, baseY + 8.35, 0.34, 3.0, 'KTH', 0.85);
+    lettering(F, um, baseY + 5.12, 0.34, 3.6, 'E N T R É', 0.52);
+    // --- white fabric awnings over the upper-floor windows
+    for (const o of CORE.ops || []) {
+      if (o.ys < baseY + 4.5 || !world.walls.some(w => w.id === id && segDist((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2, w) < 0.3)) continue;
+      const w = world.walls.filter(w => w.id === id).sort((a, b) => segDist((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2, a) - segDist((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2, b))[0];
+      const P = (x, z, y, d) => [x + w.nx * d, y, z + w.nz * d];
+      const a = P(o.x0, o.z0, o.ye + 0.05, 0.05), b = P(o.x1, o.z1, o.ye + 0.05, 0.05), c = P(o.x1, o.z1, o.ye - 0.75, 0.75), d = P(o.x0, o.z0, o.ye - 0.75, 0.75);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c, a, c, d, a, c, b, a, d, c].flat(), 3)); g.computeVertexNormals();
+      K.geo('fabric', g, LC('#f1efe9'));
     }
-    // --- the canopy fascia itself carries a thin white band with the street number
-    const band = atlas.slot(512, 40, (c, g, w, h) => { c.fillStyle = '#1b1c1f'; c.fillRect(0, 0, w, h); c.fillStyle = '#d8dade'; c.font = `600 26px ${FONT}`; c.textBaseline = 'middle'; c.fillText('Drottning Kristinas väg 4', 16, h / 2 + 1); g.fillStyle = '#6b6f78'; g.font = `600 26px ${FONT}`; g.textBaseline = 'middle'; g.fillText('Drottning Kristinas väg 4', 16, h / 2 + 1); });
-    K.face('sign', B.P(B.L - 2.4, (yC0 + yC1) / 2, nC + 0.015), B.N, 3.6, 0.26, band);
-    // --- projecting blade sign on the corner pier (two-sided), floors 1-2: KTH / Entré stacked, lit at night
-    const blade = atlas.slot(200, 760, (c, g, w, h) => {
-      c.fillStyle = KTH_BLUE; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
-      g.fillStyle = 'rgba(40,80,170,.4)'; g.fillRect(0, 0, w, h);
-      both(c, g, (k) => { k.fillStyle = '#fff'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = `800 92px ${FONT}`; k.fillText('KTH', w / 2, 110); k.fillRect(40, 182, w - 80, 6); k.font = `600 96px ${FONT}`; 'ENTRÉ'.split('').forEach((ch, i) => k.fillText(ch, w / 2, 280 + i * 104)); });
-    });
-    {
-      const u = B.L - 0.55, bw = 0.95, bh = bw * 760 / 200, yb = yC1 + 1.1, n0 = 0.35, nm = n0 + bw / 2 + 0.12;
-      for (const s of [1, -1]) K.face('sign', B.P(u + s * 0.045, yb + bh / 2, nm), mul(B.T, s), bw, bh, blade);   // faces along the facade both ways
-      K.box('metal', B.P(u, 0, nm)[0], yb - 0.06, B.P(u, 0, nm)[2], 0.07, bh + 0.12, bw + 0.12, B.yaw, steel);
-      for (const yy of [yb + 0.25, yb + bh - 0.25]) K.bar('metal', B.P(u, yy, 0.1), B.P(u, yy, n0 + 0.1), 0.07, steel);
-    }
-    // --- free-standing wayfinding pylon on the plaza (readable from the spawn): KTH Entré + what is inside, arrows
-    const pyl = atlas.slot(300, 900, (c, g, w, h) => {
-      c.fillStyle = KTH_BLUE; c.fillRect(0, 0, w, h); g.fillStyle = 'rgba(30,60,140,.35)'; g.fillRect(0, 0, w, h);
-      both(c, g, (k) => {
-        k.fillStyle = '#fff'; k.textAlign = 'left'; k.textBaseline = 'alphabetic';
-        k.font = `800 86px ${FONT}`; k.fillText('KTH', 28, 112); k.font = `500 70px ${FONT}`; k.fillText('Entré', 28, 190); k.fillRect(28, 222, w - 56, 5);
-        k.font = `500 30px ${FONT}`; ['Service & information', 'Passerkort · KTH-konto', 'IT-support', 'KTH Shop', 'Café Entré'].forEach((s, i) => k.fillText(s, 28, 284 + i * 50));
-        k.fillRect(28, 540, w - 56, 3);
-        k.font = `600 28px ${FONT}`; k.fillText('Mån–Fre 8.00–16.30', 28, 594);
-        k.font = `500 28px ${FONT}`; k.fillText('→ Borggården', 28, 680); k.fillText('→ Biblioteket', 28, 730); k.fillText('↓ T Tekniska högskolan', 28, 780);
-      });
-    });
-    {
-      // on the plaza in front of the doors, angled towards the spawn / Drottning Kristinas väg
-      const [px, pz] = B.at(uM + 3.2, 5.2), y = heightAt(px, pz), yaw = B.yaw - 0.55, w = 0.85, h = w * 900 / 300;
-      const fx = Math.sin(yaw), fz = Math.cos(yaw), Rr = [fz, 0, -fx];
-      K.box('metal', px, y - 0.1, pz, w + 0.1, h + 0.35, 0.2, yaw, LC('#24272c'));
-      K.face('sign', [px + fx * 0.105, y + 0.25 + h / 2, pz + fz * 0.105], [fx, 0, fz], w, h, pyl);
-      K.face('sign', [px - fx * 0.105, y + 0.25 + h / 2, pz - fz * 0.105], [-fx, 0, -fz], w, h, pyl);
-      K.box('solid', px, y - 0.05, pz, w + 0.4, 0.12, 0.55, yaw, LC('#77746d'));
-      circleCol(px, pz, 0.5);
-      // a pin for the map
-      pois.push({ name: 'KTH Entré', kind: 'kth', x: B.at(uM, 3)[0], z: B.at(uM, 3)[1], spot: B.at(uM, 4.5), face: Math.atan2(-B.nx, -B.nz) });
-    }
+    pois.push({ name: 'KTH Entré', kind: 'kth', x: B.at(uM, 3)[0], z: B.at(uM, 3)[1], spot: B.at(uM, 4.5), face: Math.atan2(-B.nx, -B.nz) });
     // --- door plaques (between the doors, on the pier faces) + glass door decals
     const plaque = atlas.slot(256, 340, (c, g, w, h) => {
       c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, w, h); c.fillStyle = KTH_BLUE; c.fillRect(0, 0, w, 96);
@@ -304,22 +267,6 @@ export function buildPOI(scene, world, models, hooks, osm) {
       c.fillStyle = '#1d2230'; c.font = `600 24px ${FONT}`; ['Öppet / Open', 'Mån–Fre 8.00–16.30', '', 'Passerkort, KTH-konto,', 'intyg, hittegods,', 'KTH Shop'].forEach((s, i) => { c.font = `${i < 2 ? 700 : 500} 23px ${FONT}`; c.fillText(s, 22, 130 + i * 32); });
     });
     for (const du of [uM - 2.1, uM + 2.1]) { if (du < 0.6 || du > B.L - 0.6) continue; K.box('metal', ...[B.P(du, 0, 0.27)[0]], baseY + 1.15, B.P(du, 0, 0.27)[2], 0.58, 0.76, 0.03, B.yaw, LC('#b8bbbf')); K.face('sign', B.P(du, baseY + 1.53, 0.305), B.N, 0.52, 0.69, plaque); }
-    // --- Café Entré on the west half of the plaza front (canopy lettering, hanging cup sign, terrace with screens)
-    if (A) {
-      const cafe = atlas.slot(640, 150, (c, g, w, h) => {
-        c.fillStyle = '#2a1f1a'; c.fillRect(0, 0, w, h);
-        c.strokeStyle = '#c9a466'; c.lineWidth = 3; c.strokeRect(8, 8, w - 16, h - 16);
-        drawIcon(c, 'cafe', 80, h / 2 + 4, 100, '#e9c88a'); drawIcon(g, 'cafe', 80, h / 2 + 4, 100, '#ffcf8a');
-        both(c, g, (k, isG) => { k.fillStyle = isG ? '#ffd9a0' : '#f3e6cc'; k.textBaseline = 'middle'; k.textAlign = 'left'; k.font = `italic 600 82px Georgia, "Times New Roman", serif`; k.fillText('Café Entré', 150, h / 2 + 2); });
-      });
-      const uc = A.L * 0.5, cw = 4.2, ch = cw / cafe.aspect;
-      K.box('metal', A.P(uc, 0, nC - 0.02)[0], yC1, A.P(uc, 0, nC - 0.02)[2], cw + 0.1, ch + 0.1, 0.1, A.yaw, steel);
-      K.face('sign', A.P(uc, yC1 + ch / 2 + 0.05, nC + 0.06), A.N, cw, ch, cafe);
-      for (const s of [-1, 1]) K.bar('metal', A.P(uc + s * (cw / 2 - 0.4), yC1 + ch * 0.7, nC - 0.07), A.P(uc + s * (cw / 2 - 0.4), yC1 + ch * 0.9, 0.25), 0.05, steel);
-      hangingDisc(K, A, uc - cw / 2 - 0.4, yC0 - 0.05, nC - 0.25, 'cafe', '#2a1f1a', '#e9c88a');
-      terrace(K, A, { u0: 0.8, u1: A.L - 0.6, n0: 2.4, rows: 2, name: 'Café Entré', fabric: ['#3b2a22', '#efe5d0'], chairCol: '#1d1e20', seatCol: '#6b4a2e', screens: true, menu: ['Café Entré', '', 'Kaffe ...... 25:-', 'Latte ...... 39:-', 'Te ............ 25:-', 'Kanelbulle 30:-', '', 'Dagens soppa', 'Sallad · Wraps'], kind: 'cafe', lightsFrom: yC0 - 0.05, lightsN: nC - 0.1 });
-      pois.push({ name: 'Café Entré', kind: 'cafe', x: A.at(uc, 3)[0], z: A.at(uc, 3)[1], spot: A.at(uc, 8.6), face: Math.atan2(-A.nx, -A.nz) });
-    }
     console.log('poi: KTH Entré signage at', B.at(uM, 0).map(v => v.toFixed(1)).join(','), 'baseY', baseY.toFixed(2));
   }
 
@@ -477,6 +424,26 @@ export function buildPOI(scene, world, models, hooks, osm) {
     hangingDisc(K, f, u, y + 0.4, 0.75, icon, bg, fg);
     K.bar('metal', f.P(u, y + 0.4, 0), f.P(u, y + 0.4, 1.15), 0.04, LC('#26221e'));
     K.bar('metal', f.P(u, y + 0.1, 0), f.P(u, y + 0.4, 0.8), 0.03, LC('#26221e'));
+  }
+
+  // separate metal letters fixed to a facade: centre at u along frame F, height y, standing n metres proud
+  function lettering(F, u, y, n, w, text, h) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
+    const k = c.getContext('2d'); k.fillStyle = '#d9dcdf'; k.textAlign = 'center'; k.textBaseline = 'middle';
+    k.font = `700 ${Math.round(c.height * 0.92)}px ${FONT}`; k.fillText(text, c.width / 2, c.height * 0.54, c.width - 8);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, metalness: 0.35, roughness: 0.45, side: THREE.DoubleSide }));
+    m.position.set(...F.P(u, y, n)); m.rotation.y = Math.atan2(F.N[0], F.N[2]); scene.add(m);
+  }
+  function segDist(x, z, w) {
+    const dx = w.x1 - w.x0, dz = w.z1 - w.z0, t = Math.max(0, Math.min(1, ((x - w.x0) * dx + (z - w.z0) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - w.x0 - dx * t, z - w.z0 - dz * t);
+  }
+
+  // ============================================================== KTH Innovation name over its entrance
+  {
+    const k = world.colliders.find(c => c.id === 9100000003);
+    if (k) { const a = [172, -244], b = [189, -247], L = Math.hypot(b[0] - a[0], b[1] - a[1]), T = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], F = frame(a[0], a[1], T[0], T[1], -T[1], T[0], k.y); lettering(F, L / 2, k.y + 3.9, 1.2, 7.5, 'KTH INNOVATION', 0.7); }
   }
 
   // ============================================================== cafés & restaurants (OSM amenity nodes, 2026)

@@ -56,7 +56,8 @@ export function foliageMat(m, atlas) {
   n.onBeforeCompile = (sh) => {
     windShader(sh, 1.0);
     // canopy normals are baked spherically; keep them on back faces too (no flip) so cards light like one soft volume
-    sh.fragmentShader = sh.fragmentShader.replace('normal *= faceDirection;', '')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (vViewPosition.z < 3.2) discard;')   // never look through twigs at point-blank range
+      .replace('normal *= faceDirection;', '')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.06;');
   };
   n.customProgramCacheKey = () => 'foliage';
@@ -271,7 +272,10 @@ export async function buildProps(scene, osm, osm2, world, hooks, models) {
       for (let t = 0; t < want; t++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0); if (pointInPoly(x, z, w.pts)) pts.push([x, z]); }
     }
     const R = rng(909), ferns = [], bushes = [[], [], []], logs = [];
+    // forest undergrowth does not belong on the paved streets between buildings (dead shrubs outside the library)
+    const nearHouse = (x, z) => [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [5, 5], [-5, 5], [5, -5], [-5, -5]].some(([dx, dz]) => blocked(x + dx, z + dz, 0));
     for (const [px, pz] of pts) {
+      if (nearHouse(px, pz)) continue;
       const nf = 1 + Math.floor(R() * 4);
       for (let k = 0; k < nf; k++) {
         const x = px + (R() - 0.5) * 7, z = pz + (R() - 0.5) * 7; if (blocked(x, z, 0.6) || onRoad(x, z, 1.0)) continue;
@@ -321,7 +325,7 @@ export async function buildProps(scene, osm, osm2, world, hooks, models) {
   const signs = [];
   for (const c of world.colliders) {
     if (!c.name || !c.name.startsWith('KTH')) continue;
-    const letter = c.name.replace('KTH:', '').trim(); if (letter.length > 14) continue;
+    const letter = c.name.replace('KTH:', '').trim(); if (letter.length > 14 || /Biblio/.test(letter)) continue;
     const mine = doors.filter(d => d.main && d.x > c.minx - 3 && d.x < c.maxx + 3 && d.z > c.minz - 3 && d.z < c.maxz + 3 && pointInPoly(d.x - Math.sin(d.yaw) * 1.5, d.z - Math.cos(d.yaw) * 1.5, c.poly));
     for (const d of mine.slice(0, 2)) signs.push({ d, text: letter, big: letter === 'Entré' || /Entré/.test(c.name) });
   }

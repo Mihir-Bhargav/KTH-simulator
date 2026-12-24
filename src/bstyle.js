@@ -233,7 +233,11 @@ export function makeSpec(t, name, id, cx, cz, area, R) {
 // parts of the 1917 main building split out of the OSM footprint (see landmarks.js patchFootprints)
 function kthPart(S, part, L) {
   const off = { dormers: false, chimneys: 0, gable: false, stepGable: false, turret: false, triple: null, arcade: null };
-  if (part === 'wing') S.levels = 4;
+  if (part === 'innovation') Object.assign(S, off, { // KTH Innovation, Teknikringen 1: curved front behind grey fabric sun screens
+    style: 'func', wallKind: 'metal', wallCol: L('#55585a'), frameCol: L('#8d9092'), levels: 3, gH: 3.8, fH: 3.4, bay: 2.6, cornerMargin: 0.2, depth: 0.12,
+    win: { w: 2.35, h: 2.6, sill: 0.45, cols: 1, rows: 1 }, gwin: { w: 2.35, h: 2.7, sill: 0.35, cols: 1, rows: 1 }, pwin: null, surround: 'none', roof: 'flat', parapet: 0.4,
+    cornice: null, belts: [], floorBands: true, beltCol: L('#9a9da0'), plinthCol: L('#8d8a84'), shops: false, balcP: 0, chimneys: 0, quoins: false, pilasters: 0, doorSurround: 'none', doorArch: false, doorCol: L('#2b2f33'), glassDoor: true });
+  else if (part === 'wing') S.levels = 4;
   else if (part === 'pavilion') // south pavilion on the plaza: granite base, tall arched piano nobile, oculi mezzanine, arched top floor, steep tile hip with a clock lantern
     Object.assign(S, off, { levels: 5, gH: 4.1, pH: 4.7, fH: 3.5, fHs: { 3: 2.6 }, bay: 4.2, cornerMargin: 1.3, frieze: 1.25, groundKind: 'rustic',
       gwin: { w: 1.35, h: 1.35, sill: 1.75, cols: 2, rows: 1 }, pwin: { w: 1.85, h: 3.35, sill: 0.65, cols: 2, rows: 4, arch: true, archTrim: true },
@@ -259,7 +263,7 @@ function landmark(S, name, L, mix) {
         frameCol: L('#3b2417'), surround: 'deep', boxCol: L('#6a3219'), roof: 'flat', parapet: 1.0, cornice: null, belts: [], floorBands: true, beltCol: L('#7a3a1e'),
         plinthCol: L('#6a3a22'), plinthH: 0.2, plinthLift: 0.2, copingCol: L('#6e3a20'), cornerMargin: 0.4, doorSurround: 'none', doorW: 3.0, doorH: 3.0, doorArch: false, litP: 0.7, chimneys: 0, quoins: false, pilasters: 0, frieze: 0.6, shops: false, balcP: 0, bespoke: 'corten', noBasement: true,
       }); break;
-    case 'KTH Entré': PIER({ spandrel: L('#c45f38'), shops: false, bespoke: 'entre', levels: 3, glassDoor: true, doorCol: L('#2b2f33') }); break;   // glazed aluminium entrance doors
+    case 'KTH Entré': PIER({ spandrel: L('#c45f38'), shops: false, bespoke: 'entre', recOps: true, levels: 3, glassDoor: true, doorCol: L('#2b2f33') }); break;   // glazed aluminium entrance doors
     case 'Openlab': case 'IVL': PIER({ levels: S.levels || 3 }); break;
     case 'KTH: D': Object.assign(S, { bespoke: 'mainTower' }); break;   // north-east block: carries the domed tower
     case 'KTH: E': // the 1917 main building (Lallerstedt): dark hand-made brick, granite ground floor outside, loggia arcade on the court

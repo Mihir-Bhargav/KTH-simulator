@@ -13,6 +13,7 @@ import { setupMap } from './map.js';
 import { buildCars } from './cars.js';
 import { buildLandmarks } from './landmarks.js';
 import { setupReport } from './report.js';
+import { separateCoplanar } from './zfix.js';
 import * as W from './winter.js';
 
 const canvas = document.getElementById('c');
@@ -91,15 +92,15 @@ function applySky(h) {
 // ---------------- post + quality ----------------
 const post = createPost(renderer, scene, camera);
 // Quality presets: render-scale range for dynamic resolution, MSAA samples, shadow map size / extent / update interval,
-// AO, bloom. 'auto' (default) starts at high and, when even the lowest render scale cannot hold ~55 fps, steps down a
-// pressure ladder (shadow every 2nd frame -> MSAA 2x -> 2k shadow map) and back up when there is headroom.
+// AO, bloom. 'auto' (default) starts at high and, when even the lowest render scale cannot hold ~42 fps, steps down a
+// pressure ladder (MSAA 2x -> 2k shadow map) and back up when there is headroom.
 const QUALITY = {
   low: { pr: [0.6, 1], samples: 0, shadow: 2048, shadowR: 55, shadowEvery: 2, ao: false, bloom: false },
   medium: { pr: [0.75, 1.5], samples: 2, shadow: 2048, shadowR: 70, shadowEvery: 2, ao: true, bloom: true },
   high: { pr: [0.85, 2], samples: 4, shadow: 4096, shadowR: 90, shadowEvery: 1, ao: true, bloom: true },
-  auto: { pr: [0.85, 2], samples: 4, shadow: 4096, shadowR: 90, shadowEvery: 1, ao: true, bloom: true },
+  auto: { pr: [0.85, 1.25], samples: 4, shadow: 4096, shadowR: 90, shadowEvery: 1, ao: true, bloom: true },
 };
-const PRESSURE = [{}, { shadowEvery: 2 }, { shadowEvery: 2, samples: 2 }, { shadowEvery: 2, samples: 2, shadow: 2048, shadowR: 75, pr: [0.75, 1.5] }];
+const PRESSURE = [{}, { samples: 2 }, { samples: 2, shadow: 2048, shadowR: 75 }];   // shadows stay every frame: skipping frames makes them stutter
 const QORDER = ['auto', 'high', 'medium', 'low'];
 let qName = localStorage.getItem('kth-quality'); if (!QUALITY[qName]) qName = 'auto';
 let Q = QUALITY[qName], pressure = 0, renderScale = Math.min(devicePixelRatio, Q.pr[1]);
@@ -118,12 +119,16 @@ function applyQuality(name) {
 const cycleQuality = () => applyQuality(QORDER[(QORDER.indexOf(qName) + 1) % QORDER.length]);
 // ---------------- world ----------------
 const world = { colliders: [], named: [], walls: [] };
-function blocked(x, z, r = 0, camera = false) {
+// camY: pass the camera height to test for the camera (it looks over low walls and roofs, and ignores `low` colliders)
+function blocked(x, z, r = 0, camY) {
+  const camera = camY !== undefined;
   for (const c of world.colliders) {
-    if (camera && c.low) continue;
+    if (camera && (c.low || (c.top !== undefined && camY > c.top + 2))) continue;
     if (x < c.minx - r || x > c.maxx + r || z < c.minz - r || z > c.maxz + r) continue;
     if (pointInPoly(x, z, c.poly)) return true;
+    if (camera && (pointInPoly(x + r, z, c.poly) || pointInPoly(x - r, z, c.poly) || pointInPoly(x, z + r, c.poly) || pointInPoly(x, z - r, c.poly))) return true;
   }
+  if (camera) return false;
   const cb = world.carBoxes; // parked cars: oriented boxes (x, z, cos, sin)
   if (cb) for (let i = 0; i < cb.length; i += 4) {
     const dx = x - cb[i], dz = z - cb[i + 1]; if (dx * dx + dz * dz > 25) continue;
@@ -229,12 +234,18 @@ function frame() {
     // pitch >= 0 orbits the camera above the player; pitch < 0 keeps the camera behind the player and tilts the view UP (to see tall facades, crests, towers)
     const d = 4.4, cp = Math.max(0, state.camPitch), up = Math.max(0, -state.camPitch);
     camera.position.set(state.x + Math.sin(state.camYaw) * d * Math.cos(cp), state.y + 1.55 + Math.sin(cp) * d, state.z + Math.cos(state.camYaw) * d * Math.cos(cp));
-    { const px = state.x, pz = state.z, cx0 = camera.position.x, cz0 = camera.position.z; let tt = 1;
-      if (blocked(cx0, cz0, 0.35, true)) for (tt = 0.85; tt > 0.18; tt -= 0.12) if (!blocked(px + (cx0 - px) * tt, pz + (cz0 - pz) * tt, 0.35, true)) break;
-      if (tt < 1) { camState.t += (Math.max(0.18, tt) - camState.t) * Math.min(1, dt * 20); } else camState.t += (1 - camState.t) * Math.min(1, dt * 5);
-      camera.position.x = px + (cx0 - px) * camState.t; camera.position.z = pz + (cz0 - pz) * camState.t; camera.position.y = state.y + 1.55 + (camera.position.y - state.y - 1.55) * camState.t; }
-    camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.5);
-    camera.lookAt(state.x, state.y + 1.45 + d * Math.tan(up * 1.2), state.z);
+    // keep the camera out of walls: walk the whole line from the player outwards (checking only the far end let it pass
+    // through buildings), pull in at once, ease back out slowly
+    { const px = state.x, pz = state.z, head = state.y + 1.55, dx = camera.position.x - px, dz = camera.position.z - pz, dy = camera.position.y - head;
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.15)); let tt = 1;
+      for (let i = 1; i <= n; i++) { const t = i / n; if (blocked(px + dx * t, pz + dz * t, 0.4, head + dy * t)) { tt = (i - 1) / n; break; } }
+      camState.t = tt < camState.t ? tt : camState.t + (tt - camState.t) * Math.min(1, dt * 4);
+      const t = camState.t, len = Math.hypot(dx, dz) * t, near = 1 - smooth(0.4, 2.2, len);
+      camera.position.set(px + dx * t, head + dy * t + near * 0.25, pz + dz * t);
+      camState.near = near;   // squeezed against a wall: look ahead over the player, never straight down
+      player.visible = len > 0.7; }
+    const ahead = (camState.near || 0) * 4;
+    camera.lookAt(state.x - Math.sin(state.camYaw) * ahead, state.y + 1.45 + d * Math.tan(up * 1.2), state.z - Math.cos(state.camYaw) * ahead);
     if (window.__kth && window.__kth.camOv) { const o = window.__kth.camOv; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); }   // debug/screenshot camera
     sky.mesh.position.copy(camera.position); stars.position.copy(camera.position); far.position.x = camera.position.x; far.position.z = camera.position.z;
     applySky(state.hour);
@@ -258,7 +269,7 @@ function renderFrame() {
   renderer.info.reset(); const t0 = performance.now(); post.render(); perf.cpu = performance.now() - t0;
   perf.calls = renderer.info.render.calls; perf.tris = renderer.info.render.triangles; perf.scale = renderScale;
 }
-// dynamic resolution: keep the frame time near the display's refresh (target >= ~55 fps) by moving the render scale
+// dynamic resolution: keep the frame rate between ~42 and ~55 fps without constant resizing by moving the render scale
 // within the quality preset's range. Decisions are made over ~1 s windows; going up is cautious (needs sustained headroom).
 let scaleLocked = false; const lockScale = (s) => { scaleLocked = s != null; if (s != null) { renderScale = s; resize(); } };
 let drT0 = 0, drN = 0, drSum = 0, drLast = 0, drUpBlock = 0, drHead = 0, drPressBlock = 0;
@@ -270,10 +281,10 @@ function adaptResolution(now) {
   const avg = drSum / drN; drT0 = now; drSum = 0; drN = 0;
   const [lo, hi] = [Q.pr[0], Math.min(Q.pr[1], devicePixelRatio)];
   let ns = renderScale;
-  if (avg > 18.2) {
+  if (avg > 24) {
     if (renderScale <= lo + 0.01 && qName === 'auto' && pressure < PRESSURE.length - 1 && now > drPressBlock) { pressure++; drPressBlock = now + 2500; drUpBlock = now + 6000; drHead = 0; setupQuality(); return; }
-    ns = Math.max(lo, renderScale * Math.sqrt(Math.max(0.55, 16 / avg)));
-  } else if (avg < 17.0 && now > drUpBlock) {
+    ns = Math.max(lo, renderScale * Math.sqrt(Math.max(0.55, 22 / avg)));
+  } else if (avg < 18.5 && now > drUpBlock) {
     if (renderScale >= hi - 0.01 && qName === 'auto' && pressure > 0) { if (++drHead >= 6) { pressure--; drHead = 0; drUpBlock = now + 8000; setupQuality(); } return; }
     ns = Math.min(hi, renderScale + 0.1); drUpBlock = now + 2500;
   }
@@ -317,6 +328,7 @@ addEventListener('keydown', e => { if (e.code === 'KeyG') cycleQuality(); });
   lastEnvHour = -99; applySky(state.hour);
   // compile every material up front (parallel where the driver supports it) instead of stalling the first frames
   await say('compiling shaders…'); try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('compileAsync', e); }
+  separateCoplanar(scene);
   ready = true; await say(`${world.named.length} named buildings`);
   TT.setReady();
 })();

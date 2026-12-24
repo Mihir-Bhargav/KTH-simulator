@@ -10,7 +10,7 @@ const TIPS = [
   'Tip: press L to change the snowfall',
   'Tip: press T to move the time of day. December days are short',
   'Tip: hop on a bike with B',
-  'Tip: Café Entré and La Campus are a short walk from the main gate',
+  'Tip: La Campus and THS Café are a short walk from the main gate',
   'Tip: walk through the arch into Borggården',
 ];
 let tipI = (Math.random() * TIPS.length) | 0;
